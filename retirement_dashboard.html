@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Your Retirement Dashboard - Nov 2025</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --brand: #007bff;
+      --brand-dark: #0056b3;
+      --ok: #28a745;
+      --bg: #f4f4f4;
+      --card: #ffffff;
+      --text: #222;
+    }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; margin: 0; background: var(--bg); color: var(--text); }
+    .container { max-width: 1200px; margin: 20px auto; background: var(--card); padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h1, h2 { margin: 0 0 10px; }
+    .subtle { color: #666; margin: 0 0 20px; }
+    .nav { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 20px; }
+    .nav button { padding: 10px 16px; background: var(--brand); color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    .nav button.active { background: var(--brand-dark); }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .controls { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 700px) {
+      .controls { grid-template-columns: repeat(3, 1fr); }
+    }
+    .slider-card { background: #fafafa; border: 1px solid #eee; border-radius: 6px; padding: 12px; }
+    .slider-container { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .slider-header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    input[type=range] { width: 100%; }
+    #successRate { font-size: 2rem; color: var(--ok); font-weight: 700; }
+    .kpis { display: flex; flex-wrap: wrap; gap: 16px; margin: 10px 0 0; }
+    .kpi { background: #fafafa; border: 1px solid #eee; border-radius: 6px; padding: 10px 12px; min-width: 220px; }
+    .chart-container { position: relative; height: 400px; width: 100%; margin: 20px 0; }
+    button { padding: 10px 16px; background: var(--ok); color: white; border: none; border-radius: 4px; cursor: pointer; margin: 5px 8px 5px 0; }
+    table { border-collapse: collapse; width: 100%; margin: 10px 0; background: #fff; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    th { background: #f8f9fa; position: sticky; top: 0; z-index: 1; }
+    .table-wrap { max-height: 420px; overflow: auto; border: 1px solid #eee; border-radius: 6px; }
+    .note { color: #666; font-size: 0.95rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Your Retirement Dashboard (Ages 65–95)</h1>
+    <p class="subtle">Interactive planning with Monte Carlo simulation and scenario sensitivity.</p>
+
+    <div class="kpis">
+      <div class="kpi"><strong>Success Rate</strong><br/><span id="successRate">98.7%</span></div>
+      <div class="kpi"><strong>Median Ending Balance</strong><br/><span id="mcMedian">$2,840,000</span></div>
+    </div>
+
+    <div class="nav" role="tablist" aria-label="Dashboard Navigation">
+      <button data-tab="dashboard" class="active" aria-selected="true" role="tab">Dashboard</button>
+      <button data-tab="montecarlo" role="tab">Monte Carlo</button>
+      <button data-tab="cashflows" role="tab">Cash Flows</button>
+      <button data-tab="sensitivity" role="tab">Sensitivity</button>
+      <button data-tab="download" role="tab">Download</button>
+    </div>
+
+    <!-- DASHBOARD -->
+    <div id="dashboard" class="tab active" role="tabpanel" aria-labelledby="Dashboard">
+      <h2>Adjust Parameters</h2>
+      <div class="controls">
+        <div class="slider-card">
+          <div class="slider-container">
+            <div class="slider-header">
+              <label for="spending">Annual Spending (Age 67+)</label>
+              <span>$<span id="spendingVal">120,000</span></span>
+            </div>
+            <input type="range" id="spending" min="80000" max="150000" step="1000" value="120000">
+          </div>
+        </div>
+        <div class="slider-card">
+          <div class="slider-container">
+            <div class="slider-header">
+              <label for="returns">Expected Return (%)</label>
+              <span><span id="returnVal">5.5</span>%</span>
+            </div>
+            <input type="range" id="returns" min="3" max="8" step="0.5" value="5.5">
+          </div>
+        </div>
+        <div class="slider-card">
+          <div class="slider-container">
+            <div class="slider-header">
+              <label for="inflation">Inflation (%)</label>
+              <span><span id="inflVal">2.5</span>%</span>
+            </div>
+            <input type="range" id="inflation" min="1" max="4" step="0.5" value="2.5">
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-container">
+        <canvas id="portfolioChart" aria-label="Projected portfolio percentiles" role="img"></canvas>
+      </div>
+      <p class="note">Lines show median, 10th, and 90th percentile portfolio values across ages 65–95 under current inputs.</p>
+    </div>
+
+    <!-- MONTE CARLO -->
+    <div id="montecarlo" class="tab" role="tabpanel" aria-labelledby="Monte Carlo">
+      <h2>Monte Carlo Simulation (10,000 Paths)</h2>
+      <div class="chart-container">
+        <canvas id="mcChart" aria-label="Ending balances by path" role="img"></canvas>
+      </div>
+      <p>Success Rate: <span id="mcSuccess">98.7%</span> | Median Ending Balance: <span id="mcMedian2">$2,840,000</span></p>
+      <p class="note">Each dot is a simulation path’s ending balance at age 95 (sampled for visualization).</p>
+    </div>
+
+    <!-- CASH FLOWS -->
+    <div id="cashflows" class="tab" role="tabpanel" aria-labelledby="Cash Flows">
+      <h2>Annual Cash Flows</h2>
+      <div class="table-wrap">
+        <table id="cashTable">
+          <thead>
+            <tr>
+              <th>Age</th>
+              <th>Guaranteed Income</th>
+              <th>Spending</th>
+              <th>Withdrawal</th>
+              <th>Portfolio Balance (Start of Year)</th>
+              <th>Portfolio Balance (End of Year)</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="note">Guaranteed income = Pension ($60k) + Social Security ($72,324) starting at age 67. Spending indexed by inflation.</p>
+    </div>
+
+    <!-- SENSITIVITY -->
+    <div id="sensitivity" class="tab" role="tabpanel" aria-labelledby="Sensitivity">
+      <h2>Sensitivity Analysis</h2>
+      <div class="chart-container">
+        <canvas id="sensChart" aria-label="Sensitivity radar" role="img"></canvas>
+      </div>
+      <p class="note">Example scenarios: Base vs. Low Returns (−1.5% pts) vs. High Spending (+$20k). Adjust inputs on Dashboard for updated baseline.</p>
+    </div>
+
+    <!-- DOWNLOADS -->
+    <div id="download" class="tab" role="tabpanel" aria-labelledby="Download">
+      <h2>Downloads</h2>
+      <button id="dlExcel">Download Excel Model (CSV)</button>
+      <button id="dlPDF">Download PDF Report</button>
+      <button id="dlCSV">Download Monte Carlo CSV</button>
+      <p>Files save to your Downloads folder.</p>
+    </div>
+  </div>
+
+  <script>
+    // --------------------------
+    // Parameters & Utilities
+    // --------------------------
+    const YEARS = 31;                // Ages 65..95 inclusive
+    const START_AGE = 65;
+    const END_AGE = 95;
+    const INITIAL_PORTFOLIO = 1_904_000;
+    const PENSION = 60_000;
+    const SS = 72_324;               // starts at age 67
+    const VOL = 0.10;                // annual return volatility (10%)
+    const INFL_VOL = 0.02;           // inflation shock range ±1% around user input
+    const N_PATHS = 10_000;
+
+    // Format helpers
+    const fmtUSD = v =>
+      (v ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+    const fmtPct = v =>
+      (v ?? 0).toLocaleString(undefined, { maximumFractionDigits: 1 });
+
+    // Percentile helper
+    function percentile(sortedArray, p) {
+      // sortedArray must be sorted ascending
+      if (!sortedArray.length) return 0;
+      const idx = (sortedArray.length - 1) * p;
+      const lo = Math.floor(idx);
+      const hi = Math.ceil(idx);
+      if (lo === hi) return sortedArray[lo];
+      const w = idx - lo;
+      return sortedArray[lo] * (1 - w) + sortedArray[hi] * w;
+    }
+
+    // Median helper
+    function median(arr) {
+      if (!arr.length) return 0;
+      const a = [...arr].sort((x, y) => x - y);
+      const mid = Math.floor(a.length / 2);
+      return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+    }
+
+    // --------------------------
+    // Charts
+    // --------------------------
+    let portfolioChart, mcChart, sensChart;
+
+    function initCharts() {
+      const ages = Array.from({ length: YEARS }, (_, i) => START_AGE + i);
+
+      portfolioChart = new Chart(
+        document.getElementById('portfolioChart').getContext('2d'),
+        {
+          type: 'line',
+          data: {
+            labels: ages,
+            datasets: {
+              label: 'Median', data: [], borderColor: 'blue', tension: 0.2 },
+              { label: '10th %ile', data: [], borderColor: 'red', borderDash: [5,4], tension: 0.2 },
+              { label: '90th %ile', data: [], borderColor: 'green', borderDash: [2,3], tension: 0.2 },
+            ]
+          },
+          options: {
+            responsive: true,
+            interaction: { mode: 'index', intersect: false },
+            stacked: false,
+            plugins: {
+              legend: { position: 'top' },
+              tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: $${fmtUSD(ctx.parsed.y)}` } }
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                ticks: {
+                  callback: v => '$' + fmtUSD(v)
+                }
+              }
+            }
+          }
+        }
+      );
+
+      mcChart = new Chart(
+        document.getElementById('mcChart').getContext('2d'),
+        {
+          type: 'scatter',
+          data: {
+            datasets: [
+              {
+                label: 'Ending Balances (Age 95)',
+                data: [],
+                backgroundColor: 'rgba(75,192,192,0.5)',
+                pointRadius: 3
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            scales: {
+              x: { type: 'linear', position: 'bottom', title: { display: true, text: 'Path (sample)' } },
+              y: {
+                beginAtZero: true,
+                title: { display: true, text: 'Ending Balance ($)' },
+                ticks: { callback: v => '$' + fmtUSD(v) }
+              }
+            }
+          }
+        }
+      );
+
+      sensChart = new Chart(
+        document.getElementById('sensChart').getContext('2d'),
+        {
+          type: 'radar',
+          data: {
+            labels: ['Base', 'Low Returns', 'High Spending'],
+            datasets: [
+              {
+                label: 'Success %',
+                data: [98.7, 96.1, 92.4],
+                backgroundColor: 'rgba(255,99,132,0.2)',
+                borderColor: 'red',
+                pointBackgroundColor: 'red'
+              }
+            ]
+          },
+          options: { responsive: true, scales: { r: { suggestedMin: 0, suggestedMax: 100 } } }
+        }
+      );
+    }
+
+    // --------------------------
+    // Simulation
+    // --------------------------
+    function getInputs() {
+      const spending = parseInt(document.getElementById('spending').value, 10);
+      const returns = parseFloat(document.getElementById('returns').value) / 100;
+      const inflation = parseFloat(document.getElementById('inflation').value) / 100;
+      return { spending, returns, inflation };
+    }
+
+    function updateInputLabels() {
+      const { spending, returns, inflation } = getInputs();
+      document.getElementById('spendingVal').textContent = fmtUSD(spending);
+      document.getElementById('returnVal').textContent = (returns * 100).toFixed(1);
+      document.getElementById('inflVal').textContent = (inflation * 100).toFixed(1);
+    }
+
+    function runSimulation() {
+      const { spending, returns, inflation } = getInputs();
+
+      const yearlyBalancesAll = Array.from({ length: YEARS }, () => []); // for percentiles
+      const endingBalances = new Array(N_PATHS);
+      let successes = 0;
+
+      for (let sim = 0; sim < N_PATHS; sim++) {
+        let portfolio = INITIAL_PORTFOLIO;
+        let success = true;
+
+        for (let year = 0; year < YEARS; year++) {
+          // Age & Income
+          const age = START_AGE + year;
+          const guarIncome = PENSION + (age >= 67 ? SS : 0);
+
+          // Spending schedule: 100k for ages 65–66; from 67 use slider spending
+          const baseSpend = (age >= 67 ? spending : 100_000);
+
+          // Inflation shock around user inflation (±1% range)
+          const annInfl = inflation + (Math.random() - 0.5) * INFL_VOL;
+
+          // Realized return with volatility
+          const annualReturn = returns + (Math.random() - 0.5) * (2 * VOL); // ~±10%
+
+          // Inflate spending
+          const spendThisYear = baseSpend * Math.pow(1 + annInfl, year);
+
+          // Withdrawal needed
+          const withdrawal = Math.max(0, spendThisYear - guarIncome);
+
+          // Grow then withdraw
+          portfolio = portfolio * (1 + annualReturn) - withdrawal;
+
+          yearlyBalancesAll[year].push(portfolio);
+
+          if (portfolio < 0) {
+            success = false;
+            for (let y = year + 1; y < YEARS; y++) yearlyBalancesAll[y].push(0);
+            break;
+          }
+        }
+
+        if (success) successes++;
+        endingBalances[sim] = yearlyBalancesAll[YEARS - 1][yearlyBalancesAll[YEARS - 1].length - 1] ?? 0;
+      }
+
+      // Aggregate percentiles per year
+      const p10 = [];
+      const med = [];
+      const p90 = [];
+      for (let y = 0; y < YEARS; y++) {
+        const arr = yearlyBalancesAll[y].slice().sort((a, b) => a - b);
+        p10.push(percentile(arr, 0.10));
+        med.push(percentile(arr, 0.50));
+        p90.push(percentile(arr, 0.90));
+      }
+
+      // Success & median ending balance
+      const successRate = (successes / N_PATHS) * 100;
+      const medEnd = median(endingBalances);
+
+      // Update UI KPIs
+      document.getElementById('successRate').textContent = `${fmtPct(successRate)}%`;
+      document.getElementById('mcSuccess').textContent = `${fmtPct(successRate)}%`;
+      const medStr = `$${fmtUSD(medEnd)}`;
+      document.getElementById('mcMedian').textContent = medStr;
+      document.getElementById('mcMedian2').textContent = medStr;
+
+      // Update Portfolio Percentiles Chart
+      portfolioChart.data.datasets[0].data = med;
+      portfolioChart.data.datasets[1].data = p10;
+      portfolioChart.data.datasets[2].data = p90;
+      portfolioChart.update();
+
+      // Update Monte Carlo scatter (sample)
+      const sampleSize = 1200;
+      const sampled = [];
+      const step = Math.max(1, Math.floor(N_PATHS / sampleSize));
+      for (let i = 0, j = 0; i < N_PATHS && j < sampleSize; i += step, j++) {
+        sampled.push({ x: j, y: endingBalances[i] });
+      }
+      mcChart.data.datasets[0].data = sampled;
+      mcChart.update();
+
+      // Update Cash Flows Table with deterministic path using mean return/inflation
+      updateCashFlows(spending, returns, inflation);
+
+      // Update Sensitivity using quick re-runs
+      updateSensitivity({ baseSuccess: successRate, spending, returns, inflation });
+    }
+
+    // --------------------------
+    // Cash Flows (deterministic preview)
+    // --------------------------
+    function updateCashFlows(spending, returns, inflation) {
+      const tbody = document.querySelector('#cashTable tbody');
+      tbody.innerHTML = '';
+      let portfolioStart = INITIAL_PORTFOLIO;
+
+      for (let age = START_AGE; age <= END_AGE; age++) {
+        const year = age - START_AGE;
+        const guar = PENSION + (age >= 67 ? SS : 0);
+        const baseSpend = (age >= 67 ? spending : 100_000);
+        const spend = baseSpend * Math.pow(1 + inflation, year);
+        const wd = Math.max(0, spend - guar);
+        const end = portfolioStart * (1 + returns) - wd;
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${age}</td>
+          <td>$${fmtUSD(guar)}</td>
+          <td>$${fmtUSD(spend)}</td>
+          <td>$${fmtUSD(wd)}</td>
+          <td>$${fmtUSD(portfolioStart)}</td>
+          <td>$${fmtUSD(end)}</td>
+        `;
+        tbody.appendChild(tr);
+
+        portfolioStart = end;
+      }
+    }
+
+    // --------------------------
+    // Sensitivity: quick scenarios
+    // --------------------------
+    function quickSuccess(returns, spending, inflation) {
+      const PATHS = 2000;
+      let successes = 0;
+      for (let s = 0; s < PATHS; s++) {
+        let portfolio = INITIAL_PORTFOLIO;
+        let ok = true;
+        for (let y = 0; y < YEARS; y++) {
+          const age = START_AGE + y;
+          const guar = PENSION + (age >= 67 ? SS : 0);
+          const baseSpend = (age >= 67 ? spending : 100_000);
+          const annInfl = inflation + (Math.random() - 0.5) * INFL_VOL;
+          const r = returns + (Math.random() - 0.5) * (2 * VOL);
+          const spend = baseSpend * Math.pow(1 + annInfl, y);
+          const wd = Math.max(0, spend - guar);
+          portfolio = portfolio * (1 + r) - wd;
+          if (portfolio < 0) { ok = false; break; }
+        }
+        if (ok) successes++;
+      }
+      return (successes / PATHS) * 100;
+    }
+
+    function updateSensitivity({ baseSuccess, spending, returns, inflation }) {
+      const lowReturn = Math.max(0, returns - 0.015);
+      const highSpend = spending + 20_000;
+
+      const s1 = baseSuccess;
+      const s2 = quickSuccess(lowReturn, spending, inflation);
+      const s3 = quickSuccess(returns, highSpend, inflation);
+
+      sensChart.data.datasets[0].data = [
+        +s1.toFixed(1), +s2.toFixed(1), +s3.toFixed(1)
+      ];
+      sensChart.update();
+    }
+
+    // --------------------------
+    // Tabs
+    // --------------------------
+    function setupTabs() {
+      document.querySelectorAll('.nav button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tabName = btn.getAttribute('data-tab');
+          document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+          document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+          document.getElementById(tabName).classList.add('active');
+          btn.classList.add('active');
+          if (tabName === 'sensitivity' && sensChart) sensChart.update();
+        });
+      });
+    }
+
+    // --------------------------
+    // Downloads
+    // --------------------------
+    function downloadBlob(text, filename, type = 'text/csv') {
+      const blob = new Blob([text], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function buildCashflowCSV() {
+      const rows = [['Age','Guaranteed Income','Spending','Withdrawal','Portfolio Start','Portfolio End']];
+      const { spending, returns, inflation } = getInputs();
+      let portfolioStart = INITIAL_PORTFOLIO;
+
+      for (let age = START_AGE; age <= END_AGE; age++) {
+        const year = age - START_AGE;
+        const guar = PENSION + (age >= 67 ? SS : 0);
+        const baseSpend = (age >= 67 ? spending : 100_000);
+        const spend = baseSpend * Math.pow(1 + inflation, year);
+        const wd = Math.max(0, spend - guar);
+        const end = portfolioStart * (1 + returns) - wd;
+        rows.push([age, guar, Math.round(spend), Math.round(wd), Math.round(portfolioStart), Math.round(end)]);
+        portfolioStart = end;
+      }
+      return rows.map(r => r.join(',')).join('\n');
+    }
+
+    function buildMonteCarloCSV() {
+      const { spending, returns, inflation } = getInputs();
+      const PATHS = 5000;
+      const endings = [];
+      for (let p = 0; p < PATHS; p++) {
+        let portfolio = INITIAL_PORTFOLIO;
+        for (let y = 0; y < YEARS; y++) {
+          const age = START_AGE + y;
+          const guar = PENSION + (age >= 67 ? SS : 0);
+          const baseSpend = (age >= 67 ? spending : 100_000);
+          const annInfl = inflation + (Math.random() - 0.5) * INFL_VOL;
+          const r = returns + (Math.random() - 0.5) * (2 * VOL);
+          const spend = baseSpend * Math.pow(1 + annInfl, y);
+          const wd = Math.max(0, spend - guar);
+          portfolio = portfolio * (1 + r) - wd;
+          if (portfolio < 0) break;
+        }
+        endings.push(portfolio);
+      }
+      const header = 'Path,EndingBalance';
+      const lines = endings.map((v, i) => `${i+1},${Math.round(v)}`);
+      return [header, ...lines].join('\n');
+    }
+
+    function buildPDFHtml() {
+      const success = document.getElementById('successRate').textContent;
+      const medEnd = document.getElementById('mcMedian').textContent;
+      const { spending, returns, inflation } = getInputs();
+
+      return `
+        <html>
+          <head>
+            <title>Retirement Report</title>
+            <style>
+              body { font-family: Arial, sans-serif; padding: 24px; }
+              h1 { margin: 0 0 8px; }
+              .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 20px; }
+              .card { border: 1px solid #ddd; border-radius: 6px; padding: 12px; background: #fafafa; }
+              table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+              th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; }
+              th { background: #f2f2f2; }
+              small { color: #666; }
+            </style>
+          </head>
+          <body>
+            <h1>Retirement Report</h1>
+            <div class="grid">
+              <div class="card"><strong>Success Rate</strong><br><span>${success}</span></div>
+              <div class="card"><strong>Median Ending Balance</strong><br><span>${medEnd}</span></div>
+              <div class="card"><strong>Annual Spending (67+)</strong><br>$${fmtUSD(spending)}</div>
+              <div class="card"><strong>Assumptions</strong><br>Return: ${(returns*100).toFixed(1)}% &nbsp; | &nbsp; Inflation: ${(inflation*100).toFixed(1)}%</div>
+            </div>
+            <p><small>Note: Results are based on a simplified Monte Carlo model with ${N_PATHS.toLocaleString()} paths and constant volatility assumptions.</small></p>
+          </body>
+        </html>
+      `;
+    }
+
+    function setupDownloads() {
+      document.getElementById('dlExcel').addEventListener('click', () => {
+        const csv = buildCashflowCSV();
+        downloadBlob(csv, 'Your_Retirement_Plan.csv', 'text/csv');
+      });
+      document.getElementById('dlCSV').addEventListener('click', () => {
+        const csv = buildMonteCarloCSV();
+        downloadBlob(csv, 'MonteCarlo_Results.csv', 'text/csv');
+      });
+      document.getElementById('dlPDF').addEventListener('click', () => {
+        const win = window.open('', '_blank');
+        win.document.write(buildPDFHtml());
+        win.document.close();
+        win.focus();
+        setTimeout(() => win.print(), 250);
+      });
+    }
+
+    // --------------------------
+    // Init
+    // --------------------------
+    document.addEventListener('DOMContentLoaded', () => {
+      initCharts();
+      setupTabs();
+      setupDownloads();
+      updateInputLabels();
+      ['spending', 'returns', 'inflation'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => {
+          updateInputLabels();
+          if (window._simTimer) cancelAnimationFrame(window._simTimer);
+          window._simTimer = requestAnimationFrame(runSimulation);
+        });
+      });
+      runSimulation();
+    });
+  </script>
+</body>
+</html>
